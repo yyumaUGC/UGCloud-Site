@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'sha256-bmAnMZjpk9jmMhopYoQLp3uhljKwH5/6XIfNS6mHKog=' https://genius.com https://*.genius.com; style-src 'unsafe-inline' https://genius.com https://*.genius.com; font-src https://*.genius.com data:; img-src https: data:; frame-src https://genius.com https://*.genius.com; connect-src https://genius.com https://*.genius.com">
+  <title>Genius lyrics · UGCloud</title>
+  <style>
+    :root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;background:#fbfaf6;color:#1a1917;scrollbar-width:thin;overscroll-behavior:contain}
+    body{margin:0}
+    body:has(#check){min-height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 20% 0,#29233a,transparent 65%),#101015;color:#faf9ff}
+    #check{padding:32px;max-width:390px}
+    #check strong{color:#fff497}
+    h1{font-size:clamp(1.6rem,5vw,2.3rem);letter-spacing:-.05em;line-height:1.1;margin:16px 0}
+    p{margin:0;opacity:.85}
+    #widget{box-sizing:border-box;width:100%;max-width:50rem;margin:auto;padding:clamp(14px,3.5vw,32px);overflow-wrap:anywhere}
+    #widget .rg_embed{max-width:100%;margin:0 auto}
+    :root:has(.rg_embed_body){background:transparent;color-scheme:dark;scrollbar-color:#ffffff45 transparent}
+    #widget:has(.rg_embed_body){color:#fff;text-align:center;padding-block:clamp(26px,7vh,70px)}
+    #widget .rg_embed:has(.rg_embed_body){background:transparent;border:none}
+    #widget .rg_embed_body{background:transparent;color:#fff;text-align:center;
+      font:720 clamp(19px,4.6vw,36px)/1.58 system-ui,sans-serif;letter-spacing:-.029em;
+      text-shadow:0 2px 14px #0006,0 1px 3px #0008}
+    #widget .rg_embed_body a{color:inherit}
+    #widget:has(.rg_embed_body) .rg_embed_link{display:inline-block;margin-top:2rem;padding:8px 14px;
+      background:#15151ce6;border-radius:30px;color:#fff497;font-size:14px;text-shadow:none}
+    a{color:inherit}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+  <section id="check">
+    <strong>UGCloud</strong>
+    <h1>The Genius reader page is online.</h1>
+    <p>Return to SoundCloud. In UGCloud, open Find lyrics, select Genius and choose Connect or Manage to enable in-player lyrics.</p>
+  </section>
+  <main id="widget" hidden></main>
+  <script>
+    // Standalone webpage for the unmodified Genius song widget. The fragment
+    // contains only a public numeric song ID. No UGCloud token or API calls.
+    (function () {
+      'use strict';
+      const id=location.hash.slice(1);
+      if (!/^[1-9]\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id))) return;
+      const host=document.getElementById('widget');
+      document.getElementById('check').remove();
+      host.hidden=false;
+      const slot=document.createElement('div');
+      slot.id='rg_embed_link_'+id;
+      slot.className='rg_embed_link';
+      slot.dataset.songId=id;
+      const link=document.createElement('a');
+      link.href='https://genius.com/songs/'+id;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      link.textContent='Read on Genius';
+      slot.append(link);
+      host.append(slot);
+      // Report display status only. The widget remains in this page.
+      let done=false;
+      const finish=ok=>{
+        if (done) return;
+        done=true;
+        observer.disconnect();
+        resize.disconnect();
+        clearTimeout(timer);
+        if (parent!==window) parent.postMessage(ok?'ugcloud-widget-ready':'ugcloud-widget-unavailable','*');
+        if (!ok) {
+          const message=document.createElement('p');
+          message.textContent='This Genius embed is unavailable.';
+          host.replaceChildren(message,link);
+        }
+      };
+      const check=()=>{
+        const frame=host.querySelector('iframe');
+        if (frame && frame.getAttribute('src') && frame.getBoundingClientRect().height>30) return finish(true);
+        // Ignore the attribution link, stylesheet and script elements. No
+        // song text is read, parsed, saved or sent to the parent.
+        const layout=host.querySelector('.rg_embed_body,[data-lyrics-container="true"]');
+        const css=getComputedStyle(host);
+        if (layout?.offsetHeight>0 || host.offsetHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)>90) finish(true);
+      };
+      const observer=new MutationObserver(check);
+      const resize=new ResizeObserver(check);
+      resize.observe(host);
+      observer.observe(host,{childList:true,subtree:true,attributes:true});
+      const timer=setTimeout(()=>{check();finish(false);},10500);
+      const widget=document.createElement('script');
+      widget.src='https://genius.com/songs/'+id+'/embed.js';
+      widget.crossOrigin='anonymous';
+      widget.referrerPolicy='no-referrer';
+      widget.addEventListener('error',()=>finish(false),{once:true});
+      widget.addEventListener('load',check,{once:true});
+      host.append(widget);
+    })();
+  </script>
+</body>
+</html>
