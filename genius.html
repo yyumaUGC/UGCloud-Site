@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'sha256-bmAnMZjpk9jmMhopYoQLp3uhljKwH5/6XIfNS6mHKog=' https://genius.com https://*.genius.com; style-src 'unsafe-inline' https://genius.com https://*.genius.com; font-src https://*.genius.com data:; img-src https: data:; frame-src https://genius.com https://*.genius.com; connect-src https://genius.com https://*.genius.com">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; script-src 'sha256-P2RVBWiYXb6u5s8EN5FyZVoA+9FbFi0h+jaF2XSnWLI=' https://genius.com https://*.genius.com; style-src 'unsafe-inline' https://genius.com https://*.genius.com; font-src https://*.genius.com data:; img-src https: data:; frame-src https://genius.com https://*.genius.com; connect-src https://genius.com https://*.genius.com">
   <title>Genius lyrics · UGCloud</title>
   <style>
     :root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;background:#fbfaf6;color:#1a1917;scrollbar-width:thin;overscroll-behavior:contain}
@@ -27,12 +27,15 @@
     #widget:has(.rg_embed_body) .rg_embed_link{display:inline-block;margin-top:2rem;padding:8px 14px;
       background:#15151ce6;border-radius:30px;color:#fff497;font-size:14px;text-shadow:none}
     a{color:inherit}
+    #result{color:#27262a;font:500 15px/1.5 system-ui,sans-serif;padding:25px;max-width:32rem;margin:15vh auto}
+    #result strong{display:block;font-size:20px;margin-bottom:12px;letter-spacing:-.035em}
+    #result a{display:inline-block;margin-top:16px}
     [hidden]{display:none!important}
   </style>
 </head>
 <body>
   <section id="check">
-    <strong>UGCloud</strong>
+    <strong>UGCloud · Reader 3</strong>
     <h1>The Genius reader page is online.</h1>
     <p>Return to SoundCloud. In UGCloud, open Find lyrics, select Genius and choose Connect or Manage to enable in-player lyrics.</p>
   </section>
@@ -42,6 +45,7 @@
     // contains only a public numeric song ID. No UGCloud token or API calls.
     (function () {
       'use strict';
+      window.addEventListener('hashchange',()=>location.reload());
       const id=location.hash.slice(1);
       if (!/^[1-9]\d{0,15}$/.test(id) || !Number.isSafeInteger(Number(id))) return;
       const host=document.getElementById('widget');
@@ -58,41 +62,90 @@
       link.textContent='Read on Genius';
       slot.append(link);
       host.append(slot);
-      // Report display status only. The widget remains in this page.
-      let done=false;
-      const finish=ok=>{
+      const send=value=>{
+        if (parent!==window) parent.postMessage(value,'*');
+      };
+      const phase=value=>send('ugcloud-reader:'+value);
+      phase('boot');
+      const notes={
+        script:'Firefox could not load the Genius widget. The provider or browser may have declined the request.',
+        runtime:'The widget downloaded but could not start.',
+        policy:'A required widget resource was blocked by the reader page’s security policy.',
+        empty:'The widget loaded without a readable entry.',
+        timeout:'The widget took too long to respond.'
+      };
+      let done=false,loaded=false,delayed;
+      const finish=state=>{
         if (done) return;
         done=true;
         observer.disconnect();
         resize.disconnect();
         clearTimeout(timer);
-        if (parent!==window) parent.postMessage(ok?'ugcloud-widget-ready':'ugcloud-widget-unavailable','*');
-        if (!ok) {
-          const message=document.createElement('p');
-          message.textContent='This Genius embed is unavailable.';
-          host.replaceChildren(message,link);
-        }
+        clearTimeout(delayed);
+        window.removeEventListener('error',runtime);
+        document.removeEventListener('securitypolicyviolation',blocked);
+        phase(state);
+        // The legacy pair lets 0.1.17.2 use this page without a reinstall.
+        send(state==='ready'?'ugcloud-widget-ready':'ugcloud-widget-unavailable');
+        if (state==='ready') return;
+        const error=document.createElement('section');
+        error.id='result';
+        const heading=document.createElement('strong');
+        heading.textContent='Genius reader · '+state;
+        const detail=document.createElement('p');
+        detail.textContent=notes[state];
+        error.append(heading,detail,link);
+        document.body.replaceChildren(error);
       };
+      // Only check the layout. Never pass any page text to the extension.
+      // Some widget versions insert the body next to or above the original slot.
       const check=()=>{
-        const frame=host.querySelector('iframe');
-        if (frame && frame.getAttribute('src') && frame.getBoundingClientRect().height>30) return finish(true);
-        // Ignore the attribution link, stylesheet and script elements. No
-        // song text is read, parsed, saved or sent to the parent.
-        const layout=host.querySelector('.rg_embed_body,[data-lyrics-container="true"]');
-        const css=getComputedStyle(host);
-        if (layout?.offsetHeight>0 || host.offsetHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom)>90) finish(true);
+        if (done) return;
+        const content=document.querySelectorAll('.rg_embed_body,[data-lyrics-container="true"],.rg_embed_lyrics');
+        for (const part of content) {
+          if (part.getBoundingClientRect().height>0 && part.checkVisibility?.({visibilityProperty:true})!==false)
+            return finish('ready');
+        }
+        for (const frame of document.querySelectorAll('iframe[src]')) {
+          let u;
+          try { u=new URL(frame.src); } catch { continue; }
+          if (u.protocol==='https:' && /(^|\.)genius\.com$/i.test(u.hostname) &&
+              frame.getBoundingClientRect().height>80) return finish('ready');
+        }
+        if (!loaded) return;
+        // Ignore a link, empty ad slot, stylesheet or spacer, even when tall.
+        for (const block of document.querySelectorAll('.rg_embed, #widget > :not(.rg_embed_link)')) {
+          if (block.offsetHeight>60 && block.querySelectorAll('br,p').length>=2) return finish('ready');
+        }
       };
       const observer=new MutationObserver(check);
       const resize=new ResizeObserver(check);
-      resize.observe(host);
-      observer.observe(host,{childList:true,subtree:true,attributes:true});
-      const timer=setTimeout(()=>{check();finish(false);},10500);
+      resize.observe(document.body);
+      observer.observe(document.body,{childList:true,subtree:true,attributes:true});
+      const timer=setTimeout(()=>{check();finish(loaded?'empty':'timeout');},10500);
+      const fail=reason=>{
+        if (done) return;
+        clearTimeout(delayed);
+        delayed=setTimeout(()=>{check();finish(reason);},150);
+      };
+      const runtime=()=>fail('runtime');
+      const blocked=e=>{
+        if (e.effectiveDirective?.startsWith('script-src') || e.effectiveDirective==='frame-src')
+          fail('policy');
+      };
+      window.addEventListener('error',runtime);
+      document.addEventListener('securitypolicyviolation',blocked);
+      // Standard classic script embed. The site renders the provider widget
+      // inside the sandbox and never reads a cross-origin HTTP response.
       const widget=document.createElement('script');
-      widget.src='https://genius.com/songs/'+id+'/embed.js';
-      widget.crossOrigin='anonymous';
+      widget.async=false;
       widget.referrerPolicy='no-referrer';
-      widget.addEventListener('error',()=>finish(false),{once:true});
-      widget.addEventListener('load',check,{once:true});
+      widget.addEventListener('error',()=>{if (!delayed) fail('script');},{once:true});
+      widget.addEventListener('load',()=>{
+        loaded=true;
+        if (!done) {phase('loaded');check();}
+      },{once:true});
+      widget.src='https://genius.com/songs/'+id+'/embed.js';
       host.append(widget);
     })();
   </script>
